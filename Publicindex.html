@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amazon AI → Canva CSV Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen py-8 px-4">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <!-- Header -->
+    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h1 class="text-2xl font-bold text-slate-900">Amazon Affiliate + Gemini AI → Canva CSV</h1>
+      <p class="text-sm text-slate-600 mt-1">
+        Fakat Amazon link ane product title nakho—Gemini AI automatic <strong>ShortHook</strong> ane <strong>Category</strong> banavi ne Canva CSV ready karshe.
+      </p>
+    </div>
+
+    <!-- Add Product Form -->
+    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <h2 class="text-lg font-semibold mb-4">Add Product (AI Auto-Hook)</h2>
+      <form id="productForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium mb-1">Amazon Affiliate URL *</label>
+          <input id="url" type="url" required placeholder="https://www.amazon.in/dp/..."
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium mb-1">Product Title *</label>
+          <input id="title" type="text" required placeholder="e.g., Anker 737 Power Bank"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Price Badge Text</label>
+          <select id="priceText"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="Check Latest Price">Check Latest Price</option>
+            <option value="Limited Time Deal">Limited Time Deal</option>
+            <option value="See Today's Offer">See Today's Offer</option>
+            <option value="Trending Pick">Trending Pick</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">CTA Button Text</label>
+          <input id="ctaText" type="text" value="Shop on Amazon"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+
+        <div class="md:col-span-2 flex flex-wrap gap-3 pt-2">
+          <button type="submit" id="addBtn"
+            class="bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-medium text-sm px-5 py-2.5 rounded-lg transition">
+            ✨ Auto-Generate Hook & Add
+          </button>
+          <button type="button" id="clearBtn"
+            class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium text-sm px-4 py-2.5 rounded-lg transition">
+            Clear All
+          </button>
+        </div>
+      </form>
+      <p id="formMsg" class="text-sm mt-3 font-medium"></p>
+    </div>
+
+    <!-- Queue & Export -->
+    <div class="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <h2 class="text-lg font-semibold">Queued Products (<span id="count">0</span>)</h2>
+        <button id="downloadCsvBtn" disabled
+          class="bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition">
+          Download Canva CSV
+        </button>
+      </div>
+
+      <div id="listContainer" class="space-y-3">
+        <p class="text-sm text-slate-500 italic">Haji koi product add nathi karyu. Upar link ane title nakho.</p>
+      </div>
+
+      <p id="statusMsg" class="text-sm mt-4 font-medium"></p>
+    </div>
+  </div>
+
+  <script>
+    const items = [];
+    const form = document.getElementById('productForm');
+    const addBtn = document.getElementById('addBtn');
+    const formMsg = document.getElementById('formMsg');
+    const listContainer = document.getElementById('listContainer');
+    const countEl = document.getElementById('count');
+    const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusMsg = document.getElementById('statusMsg');
+
+    function renderList() {
+      countEl.textContent = items.length;
+      downloadCsvBtn.disabled = items.length === 0;
+
+      if (items.length === 0) {
+        listContainer.innerHTML = '<p class="text-sm text-slate-500 italic">Haji koi product add nathi karyu. Upar link ane title nakho.</p>';
+        return;
+      }
+
+      listContainer.innerHTML = items.map((item, idx) => `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200">
+          <div class="text-sm">
+            <div class="font-semibold text-slate-900">
+              ${escapeHtml(item.title)}
+              <span class="text-xs font-normal text-amber-700 bg-amber-100 px-2 py-0.5 rounded ml-1">${escapeHtml(item.category)}</span>
+            </div>
+            <div class="text-slate-600 mt-0.5">${escapeHtml(item.hook)}</div>
+            <div class="text-xs text-slate-400 truncate max-w-lg mt-0.5">${escapeHtml(item.url)}</div>
+          </div>
+          <button onclick="removeItem(${idx})" class="text-xs text-red-600 hover:underline self-start sm:self-center">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    window.removeItem = function(index) {
+      items.splice(index, 1);
+      renderList();
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const urlVal = document.getElementById('url').value.trim();
+      const titleVal = document.getElementById('title').value.trim();
+      const priceTextVal = document.getElementById('priceText').value;
+      const ctaTextVal = document.getElementById('ctaText').value.trim();
+
+      addBtn.disabled = true;
+      addBtn.textContent = 'Generating AI Hook...';
+      formMsg.className = 'text-sm mt-3 font-medium text-slate-600';
+      formMsg.textContent = 'Gemini AI ShortHook banavi rahyu chhe...';
+
+      try {
+        const res = await fetch('/api/generate-hook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: titleVal, url: urlVal })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'AI generation fail thayo.');
+
+        items.push({
+          url: urlVal,
+          title: titleVal,
+          hook: data.hook,
+          category: data.category,
+          priceText: priceTextVal,
+          ctaText: ctaTextVal
+        });
+
+        form.reset();
+        document.getElementById('ctaText').value = 'Shop on Amazon';
+        formMsg.className = 'text-sm mt-3 font-medium text-emerald-600';
+        formMsg.textContent = `Added! Hook: "${data.hook}"`;
+        renderList();
+      } catch (err) {
+        formMsg.className = 'text-sm mt-3 font-medium text-red-600';
+        formMsg.textContent = 'Error: ' + err.message;
+      } finally {
+        addBtn.disabled = false;
+        addBtn.textContent = '✨ Auto-Generate Hook & Add';
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      items.length = 0;
+      formMsg.textContent = '';
+      statusMsg.textContent = '';
+      renderList();
+    });
+
+    downloadCsvBtn.addEventListener('click', async () => {
+      statusMsg.className = 'text-sm mt-4 font-medium text-slate-600';
+      statusMsg.textContent = 'CSV generate thai rahi chhe...';
+
+      try {
+        const res = await fetch('/api/export-canva-csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items })
+        });
+
+        if (!res.ok) throw new Error('CSV download fail thayo.');
+
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'canva-amazon-pins.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+
+        statusMsg.className = 'text-sm mt-4 font-medium text-emerald-600';
+        statusMsg.textContent = 'Done! canva-amazon-pins.csv download thai gai chhe.';
+      } catch (err) {
+        statusMsg.className = 'text-sm mt-4 font-medium text-red-600';
+        statusMsg.textContent = 'Error: ' + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
