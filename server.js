@@ -172,7 +172,7 @@ app.get('/boards', async (req, res) =&gt; {
 });
 
 // 5. નવો Pin પબ્લિશ કરો
-app.post('/pins', async (req, res) =&gt; {
+app.post('/pins', async (req, res) app.gt; {
   try {
     const token = tokenStore.access_token;
     if (!token) {
